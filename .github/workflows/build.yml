@@ -1,5 +1,7 @@
 name: Build APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -20,22 +22,29 @@ jobs:
           unzip -q -j Godot_v${V}_export_templates.tpz -d $T
       - name: Setup Android
         run: |
-          keytool -genkeypair -keystore $HOME/debug.keystore -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
+          echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > $HOME/release.keystore
+          test -s $HOME/release.keystore
           mkdir -p ~/.config/godot
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.8.tres
       - name: Check scripts
         run: |
           unzip -q -o ASKFootball.zip
+          printf 'const CODE := %s\nconst REPO := "%s"\n' "$GITHUB_RUN_NUMBER" "$GITHUB_REPOSITORY" > ASKFootball/scripts/version.gd
+          sed -i "s|^version/code=.*|version/code=$GITHUB_RUN_NUMBER|; s|^version/name=.*|version/name=\"0.$GITHUB_RUN_NUMBER\"|" ASKFootball/export_presets.cfg
           ./godot --headless --path ASKFootball --import
           ./godot --headless --path ASKFootball --quit-after 600 2>&1 | tee run.log
           ! grep -E "SCRIPT ERROR|Parse Error" run.log
       - name: Export APK
         env:
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /home/runner/debug.keystore
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /home/runner/release.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: askfootball
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: ${{ secrets.KEYSTORE_PASS }}
         run: |
           ./godot --headless --path ASKFootball --export-debug Android $PWD/ASKFootball.apk
           test -f ASKFootball.apk
       - uses: actions/upload-artifact@v4
         with: {name: ASKFootball-apk, path: ASKFootball.apk}
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$GITHUB_RUN_NUMBER" ASKFootball.apk --title "ASK Football 0.$GITHUB_RUN_NUMBER" --notes "Auto build" --latest
