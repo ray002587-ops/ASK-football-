@@ -28,14 +28,16 @@ jobs:
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.8.tres
       - name: Check scripts
         run: |
-          Z=$(ls ASKFootball_v*.zip 2>/dev/null | sort -V | tail -1)
-          unzip -q -o "${Z:-ASKFootball.zip}"
+          unzip -q -o ASKFootball.zip
           printf 'const CODE := %s\nconst REPO := "%s"\n' "$GITHUB_RUN_NUMBER" "$GITHUB_REPOSITORY" > ASKFootball/scripts/version.gd
           sed -i "s|^architectures/armeabi-v7a=.*|architectures/armeabi-v7a=false|" ASKFootball/export_presets.cfg
-          sed -i "s|^version/code=.*|version/code=$GITHUB_RUN_NUMBER|; s|^version/name=.*|version/name=\"0.$GITHUB_RUN_NUMBER\"|" ASKFootball/export_presets.cfg
+          sed -i "s|^version/code=.*|version/code=$GITHUB_RUN_NUMBER|; s|^version/name=.*|version/name=\"0.12.$GITHUB_RUN_NUMBER\"|" ASKFootball/export_presets.cfg
           ./godot --headless --path ASKFootball --import
           ./godot --headless --path ASKFootball --quit-after 600 2>&1 | tee run.log
           ! grep -E "SCRIPT ERROR|Parse Error" run.log
+          timeout 600 ./godot --headless --fixed-fps 60 --path ASKFootball -s tests/smoke.gd 2>&1 | tee smoke.log
+          grep -q "^PASS" smoke.log
+          ! grep -E "SCRIPT ERROR|Parse Error" smoke.log
       - name: Export APK
         env:
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /home/runner/release.keystore
@@ -51,4 +53,4 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v$GITHUB_RUN_NUMBER" ASKFootball.apk update.pck --title "ASK Football 0.$GITHUB_RUN_NUMBER" --notes "Auto build" --latest
+        run: gh release create "v$GITHUB_RUN_NUMBER" ASKFootball.apk update.pck --title "ASK Football 0.12 ($GITHUB_RUN_NUMBER)" --notes "Auto build" --latest
