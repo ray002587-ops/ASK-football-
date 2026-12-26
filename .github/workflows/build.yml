@@ -30,17 +30,18 @@ jobs:
         run: |
           unzip -q -o ASKFootball.zip
           printf 'const CODE := %s\nconst REPO := "%s"\n' "$GITHUB_RUN_NUMBER" "$GITHUB_REPOSITORY" > ASKFootball/scripts/version.gd
+          sed -i "s|^architectures/armeabi-v7a=.*|architectures/armeabi-v7a=false|" ASKFootball/export_presets.cfg
           sed -i "s|^version/code=.*|version/code=$GITHUB_RUN_NUMBER|; s|^version/name=.*|version/name=\"0.$GITHUB_RUN_NUMBER\"|" ASKFootball/export_presets.cfg
           ./godot --headless --path ASKFootball --import
           ./godot --headless --path ASKFootball --quit-after 600 2>&1 | tee run.log
           ! grep -E "SCRIPT ERROR|Parse Error" run.log
       - name: Export APK
         env:
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /home/runner/release.keystore
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: askfootball
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: ${{ secrets.KEYSTORE_PASS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /home/runner/release.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: askfootball
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.KEYSTORE_PASS }}
         run: |
-          ./godot --headless --path ASKFootball --export-debug Android $PWD/ASKFootball.apk
+          ./godot --headless --path ASKFootball --export-release Android $PWD/ASKFootball.apk
           test -f ASKFootball.apk
       - uses: actions/upload-artifact@v4
         with: {name: ASKFootball-apk, path: ASKFootball.apk}
