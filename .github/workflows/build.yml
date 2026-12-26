@@ -28,7 +28,8 @@ jobs:
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" > ~/.config/godot/editor_settings-4.8.tres
       - name: Check scripts
         run: |
-          unzip -q -o ASKFootball.zip
+          Z=$(ls ASKFootball_v*.zip 2>/dev/null | sort -V | tail -1)
+          unzip -q -o "${Z:-ASKFootball.zip}"
           printf 'const CODE := %s\nconst REPO := "%s"\n' "$GITHUB_RUN_NUMBER" "$GITHUB_REPOSITORY" > ASKFootball/scripts/version.gd
           sed -i "s|^architectures/armeabi-v7a=.*|architectures/armeabi-v7a=false|" ASKFootball/export_presets.cfg
           sed -i "s|^version/code=.*|version/code=$GITHUB_RUN_NUMBER|; s|^version/name=.*|version/name=\"0.$GITHUB_RUN_NUMBER\"|" ASKFootball/export_presets.cfg
@@ -43,9 +44,11 @@ jobs:
         run: |
           ./godot --headless --path ASKFootball --export-release Android $PWD/ASKFootball.apk
           test -f ASKFootball.apk
+          ./godot --headless --path ASKFootball --export-pack Android $PWD/update.pck
+          test -f update.pck
       - uses: actions/upload-artifact@v4
         with: {name: ASKFootball-apk, path: ASKFootball.apk}
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v$GITHUB_RUN_NUMBER" ASKFootball.apk --title "ASK Football 0.$GITHUB_RUN_NUMBER" --notes "Auto build" --latest
+        run: gh release create "v$GITHUB_RUN_NUMBER" ASKFootball.apk update.pck --title "ASK Football 0.$GITHUB_RUN_NUMBER" --notes "Auto build" --latest
