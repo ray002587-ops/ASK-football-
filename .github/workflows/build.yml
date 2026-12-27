@@ -37,6 +37,11 @@ jobs:
           ! grep -E "SCRIPT ERROR|Parse Error" run.log
           timeout 600 ./godot --headless --fixed-fps 60 --path ASKFootball -s tests/smoke.gd 2>&1 | tee smoke.log
           grep -q "^PASS" smoke.log
+          ASK_SIZE=5 timeout 600 ./godot --headless --fixed-fps 60 --path ASKFootball -s tests/smoke.gd 2>&1 | tee smoke5.log
+          grep -q "^PASS" smoke5.log
+          set -o pipefail
+          timeout 900 ./godot --headless --fixed-fps 60 --path ASKFootball -s tests/features.gd 2>&1 | tee features.log
+          ! grep -E "^FAIL|SCRIPT ERROR|Parse Error" features.log smoke5.log
           ! grep -E "SCRIPT ERROR|Parse Error" smoke.log
       - name: Export APK
         env:
