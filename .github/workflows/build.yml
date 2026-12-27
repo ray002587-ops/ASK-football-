@@ -31,18 +31,19 @@ jobs:
           unzip -q -o ASKFootball.zip
           printf 'const CODE := %s\nconst REPO := "%s"\n' "$GITHUB_RUN_NUMBER" "$GITHUB_REPOSITORY" > ASKFootball/scripts/version.gd
           sed -i "s|^architectures/armeabi-v7a=.*|architectures/armeabi-v7a=false|" ASKFootball/export_presets.cfg
-          sed -i "s|^version/code=.*|version/code=$GITHUB_RUN_NUMBER|; s|^version/name=.*|version/name=\"0.12.$GITHUB_RUN_NUMBER\"|" ASKFootball/export_presets.cfg
+          sed -i "s|^version/code=.*|version/code=$GITHUB_RUN_NUMBER|; s|^version/name=.*|version/name=\"0.13.$GITHUB_RUN_NUMBER\"|" ASKFootball/export_presets.cfg
           ./godot --headless --path ASKFootball --import
           ./godot --headless --path ASKFootball --quit-after 600 2>&1 | tee run.log
-          ! grep -E "SCRIPT ERROR|Parse Error" run.log
+          # "! grep" في نص السكريبت ما بيوقّفش البناء، علشان كده if
+          if grep -E "SCRIPT ERROR|Parse Error" run.log; then exit 1; fi
           timeout 600 ./godot --headless --fixed-fps 60 --path ASKFootball -s tests/smoke.gd 2>&1 | tee smoke.log
           grep -q "^PASS" smoke.log
           ASK_SIZE=5 timeout 600 ./godot --headless --fixed-fps 60 --path ASKFootball -s tests/smoke.gd 2>&1 | tee smoke5.log
           grep -q "^PASS" smoke5.log
           set -o pipefail
           timeout 900 ./godot --headless --fixed-fps 60 --path ASKFootball -s tests/features.gd 2>&1 | tee features.log
-          ! grep -E "^FAIL|SCRIPT ERROR|Parse Error" features.log smoke5.log
-          ! grep -E "SCRIPT ERROR|Parse Error" smoke.log
+          if grep -E "^FAIL|SCRIPT ERROR|Parse Error" features.log smoke5.log; then exit 1; fi
+          if grep -E "SCRIPT ERROR|Parse Error" smoke.log; then exit 1; fi
       - name: Export APK
         env:
           GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /home/runner/release.keystore
@@ -54,8 +55,14 @@ jobs:
           ./godot --headless --path ASKFootball --export-pack Android $PWD/update.pck
           test -f update.pck
       - uses: actions/upload-artifact@v4
-        with: {name: ASKFootball-apk, path: ASKFootball.apk}
+        with:
+          name: ASKFootball-apk
+          path: |
+            ASKFootball.apk
+            update.pck
       - name: Publish release
+        # التحديث بيوصل للموبايلات من الـ Release، فما ينزلش إلا من main
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v$GITHUB_RUN_NUMBER" ASKFootball.apk update.pck --title "ASK Football 0.12 ($GITHUB_RUN_NUMBER)" --notes "Auto build" --latest
+        run: gh release create "v$GITHUB_RUN_NUMBER" ASKFootball.apk update.pck --title "ASK Football 0.13 ($GITHUB_RUN_NUMBER)" --notes "Auto build" --latest
